@@ -3626,7 +3626,7 @@ function init3DView() {
       window.addEventListener("message", event => {
         if (event.source !== bimV2.contentWindow || event.data?.type !== "bim-v2-ready") return;
         bimV2.dataset.ready = "1";
-        bimV2.contentWindow.postMessage({type:"bim-v2-select", kind:bimV2.dataset.targetKind, id:bimV2.dataset.targetId}, "http://127.0.0.1:8765");
+        bimV2.contentWindow.postMessage({type:"bim-v2-select", kind:bimV2.dataset.targetKind, id:bimV2.dataset.targetId}, new URL(bimV2.src, location.href).origin);
       });
     }
     if (bimV2.src !== url) { bimV2.dataset.ready = "0"; bimV2.src = url; }
