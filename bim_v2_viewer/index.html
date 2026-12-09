@@ -5,7 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>동탄도시철도(트램) 전 구간 34.4km 지하지장물 3D BIM & 실시간 횡단면도</title>
   <link rel="stylesheet" href="./style.css?v=20261208_3" />
-  <style>body.embed-3d .topbar,body.embed-3d .sidebar,body.embed-3d .sec-pane,body.embed-3d .split-resizer{display:none!important} body.embed-3d .app-shell{display:block;height:100vh} body.embed-3d .center-split{width:100%;height:100vh;display:block} body.embed-3d .viewport-wrap{width:100%;height:100vh;min-width:0;min-height:0} body.embed-3d .vp-legend-bar{max-width:100%;overflow:auto}</style>
+  <style>
+    body.embed-3d .topbar, body.embed-3d .sidebar { display: none !important; }
+    body.embed-3d .app-shell { display: block; height: 100vh; }
+    body.embed-3d .center-split { width: 100%; height: 100vh; display: flex; flex-direction: column; }
+    body.embed-3d .center-split.split-vertical .viewport-wrap { flex: 1 1 56%; min-width: 0; min-height: 180px; }
+    body.embed-3d .center-split.split-vertical .sec-pane { flex: 0 0 44%; min-height: 170px; display: flex; flex-direction: column; }
+    body.embed-3d .center-split.split-vertical .sec-pane.hidden { display: none !important; }
+    body.embed-3d .vp-legend-bar { max-width: 100%; overflow: auto; }
+    .embed-sta-bar { display: none; align-items: center; gap: 6px; padding: 5px 10px; background: #0f172a; border-bottom: 1px solid rgba(148,163,184,.2); font-size: 11px; color: #e2e8f0; flex-shrink: 0; }
+    body.embed-3d .embed-sta-bar { display: flex; }
+    .embed-sta-bar .embed-sta-label { font-family: var(--mono, monospace); font-weight: 700; color: #38bdf8; white-space: nowrap; min-width: 118px; }
+    .embed-sta-bar input[type="range"] { flex: 1; min-width: 90px; accent-color: #38bdf8; cursor: pointer; }
+    .embed-sta-bar .embed-hit-pill { background: rgba(14,165,233,.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35); border-radius: 999px; padding: 1px 7px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    #btn-embed-open-sec { display: none; position: absolute; right: 10px; bottom: 10px; z-index: 25; }
+    body.embed-3d.sec-collapsed #btn-embed-open-sec { display: inline-flex; }
+  </style>
   <script>if(new URLSearchParams(location.search).get("view")==="3d")document.addEventListener("DOMContentLoaded",()=>document.body.classList.add("embed-3d"));</script>
 </head>
 <body>
@@ -105,6 +120,7 @@
         <div class="vp-overlay-bot">
           <div class="vp-hint">마우스 좌클릭 드래그: 회전 | 우클릭 드래그: 이동 | 휠: 확대·축소 | 클릭: 제원조회</div>
         </div>
+        <button class="btn btn-xs btn-primary" id="btn-embed-open-sec">📐 2D 횡단면도 펼치기</button>
 
         <div class="loader-mask" id="loader-mask">
           <div class="loader-box">
@@ -130,6 +146,16 @@
             <button class="btn btn-xs" id="btn-sec-png">PNG 저장</button>
             <button class="btn btn-xs" id="btn-sec-close">✕ 접기</button>
           </div>
+        </div>
+        <div class="embed-sta-bar" id="embed-sta-bar">
+          <span class="embed-sta-label" id="embed-sta-readout">STA. 0+000.00</span>
+          <button class="btn btn-xs" data-embed-step="-20">◀ -20m</button>
+          <button class="btn btn-xs" data-embed-step="-5">-5m</button>
+          <input type="range" id="embed-sta-slider" min="0" max="1000" step="1" value="0" />
+          <button class="btn btn-xs" data-embed-step="5">+5m</button>
+          <button class="btn btn-xs" data-embed-step="20">+20m ▶</button>
+          <span class="embed-hit-pill" id="embed-sta-hit">0개</span>
+          <button class="btn btn-xs" id="btn-embed-focus-sta" title="현재 STA 위치로 3D 카메라 이동">3D 이동</button>
         </div>
         <div class="sec-canvas-wrap">
           <canvas id="section-canvas"></canvas>
@@ -215,6 +241,77 @@
   <script src="./vendor/three.min.js"></script>
   <script src="./vendor/OrbitControls.js"></script>
   <script src="./vendor/GLTFLoader.js"></script>
-  <script src="./app.js?v=20261208_5"></script>
+  <script src="./app.js?v=20261209_2"></script>
+  <script>
+    (function () {
+      if (new URLSearchParams(location.search).get("view") !== "3d") return;
+      document.addEventListener("DOMContentLoaded", () => {
+        const srcSlider = document.getElementById("sta-slider");
+        const dstSlider = document.getElementById("embed-sta-slider");
+        const srcReadout = document.getElementById("sta-readout");
+        const dstReadout = document.getElementById("embed-sta-readout");
+        const srcHit = document.getElementById("sta-hit-badge");
+        const dstHit = document.getElementById("embed-sta-hit");
+        const secPane = document.getElementById("sec-pane");
+        const btnOpenSec = document.getElementById("btn-embed-open-sec");
+        const btnToggleSplit = document.getElementById("btn-toggle-split");
+        const btnFocus = document.getElementById("btn-focus-sta");
+        const dstFocus = document.getElementById("btn-embed-focus-sta");
+        if (!srcSlider || !dstSlider) return;
+
+        let syncing = false;
+        function syncFromMain() {
+          if (syncing) return;
+          if (dstSlider.min !== srcSlider.min) dstSlider.min = srcSlider.min;
+          if (dstSlider.max !== srcSlider.max) dstSlider.max = srcSlider.max;
+          if (dstSlider.step !== srcSlider.step) dstSlider.step = srcSlider.step;
+          if (dstSlider.value !== srcSlider.value) dstSlider.value = srcSlider.value;
+          if (srcReadout && dstReadout) dstReadout.textContent = srcReadout.textContent;
+          if (srcHit && dstHit) dstHit.textContent = srcHit.textContent;
+          if (secPane) document.body.classList.toggle("sec-collapsed", secPane.classList.contains("hidden"));
+        }
+
+        dstSlider.addEventListener("input", () => {
+          syncing = true;
+          srcSlider.value = dstSlider.value;
+          srcSlider.dispatchEvent(new Event("input", { bubbles: true }));
+          if (srcReadout && dstReadout) dstReadout.textContent = srcReadout.textContent;
+          syncing = false;
+        });
+        dstSlider.addEventListener("change", () => {
+          syncing = true;
+          srcSlider.value = dstSlider.value;
+          srcSlider.dispatchEvent(new Event("change", { bubbles: true }));
+          syncing = false;
+          setTimeout(syncFromMain, 50);
+        });
+
+        document.querySelectorAll("[data-embed-step]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const step = btn.getAttribute("data-embed-step");
+            const target = document.querySelector(`.step-row button[data-step="${step}"]`);
+            if (target) target.click();
+            setTimeout(syncFromMain, 50);
+          });
+        });
+
+        if (dstFocus && btnFocus) {
+          dstFocus.addEventListener("click", () => btnFocus.click());
+        }
+        if (btnOpenSec && btnToggleSplit) {
+          btnOpenSec.addEventListener("click", () => {
+            btnToggleSplit.click();
+            setTimeout(syncFromMain, 50);
+          });
+        }
+
+        if (srcReadout) new MutationObserver(syncFromMain).observe(srcReadout, { childList: true, subtree: true, characterData: true });
+        if (srcHit) new MutationObserver(syncFromMain).observe(srcHit, { childList: true, subtree: true, characterData: true });
+        if (secPane) new MutationObserver(syncFromMain).observe(secPane, { attributes: true, attributeFilter: ["class"] });
+        setInterval(syncFromMain, 300);
+        syncFromMain();
+      });
+    })();
+  </script>
 </body>
 </html>
