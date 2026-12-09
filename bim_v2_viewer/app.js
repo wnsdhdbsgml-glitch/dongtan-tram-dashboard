@@ -852,7 +852,7 @@
 
         await new Promise((resolve, reject) => {
           loadCompressedGLB(
-            encodeURI(SEGMENT_KEY ? "../bim_v2_segment/glb/" + SEGMENT_KEY + ".glb.gz" : curBundle.glb_rel + ".gz") + "?v=20261209_segment",
+            encodeURI(SEGMENT_KEY ? "../bim_v2_segment/glb/" + SEGMENT_KEY + ".glb.gz" : curBundle.glb_rel + ".gz") + "?v=20261209_segment2",
             (gltf) => {
               curGltfRoot = gltf.scene;
               curGltfRoot.traverse(obj => {
