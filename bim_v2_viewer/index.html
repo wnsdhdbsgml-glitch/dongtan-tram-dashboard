@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>동탄도시철도(트램) 전 구간 34.4km 지하지장물 3D BIM & 실시간 횡단면도</title>
+  <link rel="stylesheet" href="./style.css?v=20261208_3" />
+  <style>body.embed-3d .topbar,body.embed-3d .sidebar,body.embed-3d .sec-pane,body.embed-3d .split-resizer{display:none!important} body.embed-3d .app-shell{display:block;height:100vh} body.embed-3d .center-split{width:100%;height:100vh;display:block} body.embed-3d .viewport-wrap{width:100%;height:100vh;min-width:0;min-height:0} body.embed-3d .vp-legend-bar{max-width:100%;overflow:auto}</style>
+  <script>if(new URLSearchParams(location.search).get("view")==="3d")document.addEventListener("DOMContentLoaded",()=>document.body.classList.add("embed-3d"));</script>
+</head>
+<body>
+  <!-- 상단 헤더 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">DONGTAN TRAM BIM v2</span>
+      <span class="brand-title">전 구간(34.4km) 지하지장물 3D BIM · 2D 횡단면도 비교 뷰어</span>
+      <span class="brand-sub" id="top-grand-summary">로딩 중...</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-primary" id="btn-section-zoom" title="윗부분 3D 창을 현재 STATION 직각 절단 단면으로 깔끔하게 정면 확대 ON/OFF">🔍 단면확대</button>
+      <button class="btn" id="btn-toggle-split">2D 단면 2분할 ON</button>
+      <button class="btn" id="btn-flip-split" title="좌우 2분할 ↔ 상하 2분할 전환">좌우/상하 전환</button>
+      <button class="btn" id="btn-reset-cam">현재 구간 조망</button>
+      <button class="btn" id="btn-theme">테마</button>
+      <a class="btn" href="/static/cutcover_workbench/index.html" target="_blank" title="지하변전소 개착식 KDS 설계·4D/5D BIM 워크벤치 열기">⚡ 지하변전소</a>
+      <a class="btn" href="/" title="동탄트램 사내 통합 포털로 이동">포털 홈</a>
+    </div>
+  </header>
+
+  <!-- 3열 메인 쉘 (좌: 전체노선 맵 + STATION 선택 | 중: 3D ↔ 2D 2분할 비교창 | 우: 현황·필터·제원) -->
+  <div class="app-shell">
+    <!-- 좌측: 34.4km 전체 노선 위치 맵 + STATION(정거장·교차로) 선택 + 공종 레이어 -->
+    <aside class="sidebar sidebar-left">
+      <div class="sidebar-scroll">
+        <!-- 1. 전체 노선(34.4km) 인터랙티브 위치 맵 -->
+        <div class="card">
+          <div class="card-title">
+            <span>전체 노선(34.4km) 현재 위치 맵</span>
+            <span class="pill pill-info" id="map-loc-badge">위치 확인</span>
+          </div>
+          <div class="route-map-wrap" title="노선 맵에서 원하는 정거장을 직접 클릭해 이동할 수 있습니다">
+            <canvas id="route-map-canvas"></canvas>
+          </div>
+          <div class="route-map-legend">
+            <span class="leg-item"><span class="leg-line" style="background:#06b6d4"></span>2호선(망포~오산)</span>
+            <span class="leg-item"><span class="leg-line" style="background:#f59e0b"></span>1호선(병점~기지)</span>
+            <span class="leg-item"><span class="layer-dot" style="background:#ef4444"></span>현재위치</span>
+          </div>
+        </div>
+
+        <!-- 2. 원하는 STATION(정거장 · 주요교차로) 직접 선택 -->
+        <div class="card">
+          <div class="card-title">
+            <span>★ STATION 선택 (전 노선)</span>
+            <span class="pill pill-muted" id="st-count-pill">33 정거장</span>
+          </div>
+          <div class="seg-tabs">
+            <button class="seg-tab active-l2" id="tab-line2">2호선 (망포~오산)</button>
+            <button class="seg-tab" id="tab-line1">1호선 (병점~기지)</button>
+          </div>
+          <div class="seg-tabs-4">
+            <button class="seg-tab active" id="tab-kind-st">정거장</button>
+            <button class="seg-tab" id="tab-kind-lot">본선 Lot</button>
+            <button class="seg-tab" id="tab-kind-ic">교차로</button>
+            <button class="seg-tab" id="tab-kind-depot">차량기지</button>
+          </div>
+          <input type="text" class="search-input" id="st-search" placeholder="정거장 · 본선 Lot · 교차로 · 차량기지 검색..." />
+          <div class="station-list" id="station-list"></div>
+        </div>
+
+        <!-- 3. 공종·노반굴착면 레이어 스위치 -->
+        <div class="card">
+          <div class="card-title">
+            <span>공종 · 노반굴착면 레이어</span>
+          </div>
+          <div class="layer-grid" id="layer-grid"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 중앙: 3D 뷰포트(상단) ↔ 2D CAD 횡단면도(하단) 가로 2분할 기본 워크스페이스 -->
+    <div class="center-split split-vertical" id="center-split">
+      <!-- 3D WebGL 뷰포트 -->
+      <main class="viewport-wrap" id="viewport-wrap">
+        <canvas id="three-canvas"></canvas>
+
+        <div class="vp-legend-bar" aria-label="지하지장물 색상 범례">
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#1d5ef0"></span>광역상수</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#1c90fa"></span>상수관로</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#52c7ff"></span>급수관로</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#b838e0"></span>난방관로</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#d49a5a;border-color:#fbd38d"></span>하수·암거</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#f53829"></span>전기·전력구</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#facc15"></span>가스관로</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#29c75c"></span>통신관로</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#06b6d4"></span>노반굴착(E.L -0.68m)</span>
+          <span class="vp-leg-chip"><span class="vp-leg-swatch" style="background:#ff1e38"></span>선택 본선구간</span>
+        </div>
+
+        <div class="vp-overlay-top">
+          <div class="vp-chip" id="vp-zone-chip">동탄도시철도 3D BIM 로딩 중...</div>
+          <div class="vp-chip" id="vp-sta-chip">단면 STA: -</div>
+        </div>
+
+        <div class="vp-overlay-bot">
+          <div class="vp-hint">마우스 좌클릭 드래그: 회전 | 우클릭 드래그: 이동 | 휠: 확대·축소 | 클릭: 제원조회</div>
+        </div>
+
+        <div class="loader-mask" id="loader-mask">
+          <div class="loader-box">
+            <div class="loader-title" id="loader-title">3D BIM 모델 불러오는 중...</div>
+            <div class="loader-sub" id="loader-sub">데이터 준비 중</div>
+            <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 드래그 가능한 분할선 -->
+      <div class="split-resizer" id="split-resizer" title="드래그하여 3D ↔ 2D 창 비율 조절"></div>
+
+      <!-- 별도 도킹 2분할 2D CAD 실시간 횡단면도 창 (3D 화면을 절대 가리지 않음) -->
+      <section class="sec-pane" id="sec-pane">
+        <div class="sec-pane-head">
+          <div style="min-width:0;">
+            <div class="sec-pane-title" id="sec-popup-title">[실시간 2D CAD 횡단면도]</div>
+            <div class="sec-pane-sub" id="sec-popup-sub">3.2.1 궤도표준단면 · E.L -0.680m · 공동관로 -1.280m</div>
+          </div>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <button class="btn btn-xs" id="btn-3d-clip" title="3D 모델 자체를 트램 진행방향 직각 단면으로 실시간 절단 ON/OFF">3D 직각절단</button>
+            <button class="btn btn-xs" id="btn-sec-png">PNG 저장</button>
+            <button class="btn btn-xs" id="btn-sec-close">✕ 접기</button>
+          </div>
+        </div>
+        <div class="sec-canvas-wrap">
+          <canvas id="section-canvas"></canvas>
+        </div>
+        <div class="sec-hits-bar" id="sec-hits-bar"></div>
+      </section>
+    </div>
+
+    <!-- 우측: 현황 · 간섭 필터 · 미세 STA 탐색 · 선택 부재 제원 · 관종별 -->
+    <aside class="sidebar sidebar-right">
+      <div class="sidebar-scroll">
+        <!-- 1. 현황 및 간섭 필터 -->
+        <div class="card">
+          <div class="card-title">
+            <span>현재 구간 지하지장물 · 간섭 현황</span>
+            <span class="pill pill-muted" id="cur-zone-pill">로딩 중</span>
+          </div>
+          <div class="el-banner">
+            <strong>★ 공식 노반굴착 E.L = R.L - 0.680m</strong> (TCL 380+HSB 100+노반 200)<br />
+            0단계 양측 공동관로(3×2공) 저면: <strong>R.L - 1.280m</strong>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-val" id="kpi-pipes">-</div><div class="kpi-lbl">지장물 관로</div></div>
+            <div class="kpi cyan"><div class="kpi-val" id="kpi-len">-</div><div class="kpi-lbl">총 연장(km)</div></div>
+            <div class="kpi"><div class="kpi-val" id="kpi-mh">-</div><div class="kpi-lbl">실규격 맨홀</div></div>
+            <div class="kpi danger"><div class="kpi-val" id="kpi-el">-</div><div class="kpi-lbl">노반직접관통</div></div>
+            <div class="kpi warn"><div class="kpi-val" id="kpi-r1">-</div><div class="kpi-lbl">1등급(≤1.2m)</div></div>
+            <div class="kpi"><div class="kpi-val" id="kpi-r2">-</div><div class="kpi-lbl">2등급(≤2.0m)</div></div>
+          </div>
+          <div class="filter-status" id="filter-status">필터: 전체 표시 (원래 색상)</div>
+          <button class="btn btn-danger" style="width:100%;" id="btn-f-el">★ 노반(E.L -0.68m) 직접관통만 강조</button>
+          <div class="filter-row">
+            <button class="btn btn-warn btn-sm" id="btn-f-r1">1등급 저촉</button>
+            <button class="btn btn-sm" id="btn-f-r12">1·2등급 전체</button>
+            <button class="btn btn-sm" id="btn-f-cross">횡단교차만</button>
+            <button class="btn btn-sm" id="btn-f-all">전체 복구</button>
+          </div>
+        </div>
+
+        <!-- 2. 측점(STA) 연속 미세 탐색 & 단면 동기화 -->
+        <div class="card">
+          <div class="card-title">
+            <span>측점(STA) 연속 탐색 · 단면 동기화</span>
+            <span id="sta-hit-badge" class="pill pill-info">0개 검출</span>
+          </div>
+          <select id="sta-preset-select"></select>
+          <div class="sta-bar">
+            <span id="sta-readout">STA. 0+000.00</span>
+            <button class="btn btn-xs" id="btn-focus-sta">3D 뷰 STA 이동</button>
+          </div>
+          <input type="range" id="sta-slider" min="0" max="1000" step="1" value="0" />
+          <div class="step-row">
+            <button class="btn btn-xs" data-step="-20">◀ -20m</button>
+            <button class="btn btn-xs" data-step="-5">-5m</button>
+            <button class="btn btn-xs" data-step="5">+5m</button>
+            <button class="btn btn-xs" data-step="20">+20m ▶</button>
+          </div>
+        </div>
+
+        <!-- 3. 선택 부재 실시간 상세 제원 -->
+        <div class="card">
+          <div class="card-title">
+            <span>선택 부재 실시간 상세 제원</span>
+          </div>
+          <div id="inspector-body" class="insp-empty">
+            3D 뷰포트에서 관로·간섭마커를 클릭하거나, 2D 횡단면도 하단 지장물 칩을 클릭하세요.
+          </div>
+        </div>
+
+        <!-- 4. 11개 관종별 현황 및 단독 필터 -->
+        <div class="card">
+          <div class="card-title">
+            <span>관종별 현황 집계 & 단독/표시 필터</span>
+            <button class="btn btn-xs" id="btn-fac-all">전체 켜기</button>
+          </div>
+          <div class="fac-list" id="fac-list"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 로컬 Three.js 벤더 라이브러리 (인트라넷·오프라인 100% 무중단) -->
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/OrbitControls.js"></script>
+  <script src="./vendor/GLTFLoader.js"></script>
+  <script src="./app.js?v=20261208_5"></script>
+</body>
+</html>
